@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="4 в ряд">
+<title>Четыре в ряд</title>
+<style>
+  :root{
+    --bg:#0f172a; --board:#1d4ed8; --slot:#0b1220;
+    --red:#ef4444; --yellow:#facc15; --text:#f1f5f9; --muted:#94a3b8;
+    --accent:#38bdf8; --accent-text:#06202e; --chip:#1e293b;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      --bg:#eef2f7; --board:#2563eb; --slot:#eef2f7;
+      --text:#0f172a; --muted:#475569; --chip:#dde4ee;
+    }
+  }
+  :root[data-theme="dark"]{ --bg:#0f172a; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%; margin:0;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    height:100dvh; overflow:hidden; overscroll-behavior:none;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
+    padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));
+  }
+  header{
+    width:100%; max-width:480px; display:flex; align-items:center; justify-content:space-between;
+  }
+  h1{font-size:1.25rem; margin:0;}
+  .icon-btn{
+    background:var(--chip); color:var(--text); border:none; border-radius:12px;
+    width:44px; height:44px; font-size:1.2rem; cursor:pointer;
+  }
+  .seg{
+    display:flex; width:100%; max-width:480px; background:var(--chip);
+    border-radius:12px; padding:3px; margin:10px 0 8px; gap:3px;
+  }
+  .seg button{
+    flex:1; border:none; background:transparent; color:var(--muted);
+    padding:10px 4px; border-radius:9px; font-size:0.9rem; font-weight:600; cursor:pointer;
+  }
+  .seg button.active{ background:var(--accent); color:var(--accent-text); }
+  .status{
+    font-size:1.1rem; font-weight:700; min-height:1.6em; margin:4px 0 8px;
+    display:flex; align-items:center; gap:8px; text-align:center;
+  }
+  .dot{width:18px;height:18px;border-radius:50%;display:inline-block;}
+  .stage{ flex:1; min-height:0; width:100%; display:flex; align-items:center; justify-content:center; }
+  .board-wrap{
+    position:relative;
+    width:min(100%, 480px, calc((100dvh - 290px) * 7 / 6));
+    min-width:260px;
+  }
+  .board{
+    background:var(--board); border-radius:16px; padding:8px;
+    display:grid; grid-template-columns:repeat(7,1fr); gap:6px;
+    box-shadow:0 10px 28px rgba(0,0,0,.3);
+  }
+  .col{display:flex; flex-direction:column; gap:6px; cursor:pointer;}
+  .col:active .cell:first-child{ filter:brightness(1.4); }
+  .cell{ aspect-ratio:1/1; background:var(--slot); border-radius:50%; position:relative; overflow:hidden; }
+  .piece{ position:absolute; inset:6%; border-radius:50%; }
+  .piece.red{ background:radial-gradient(circle at 35% 30%, #fca5a5, var(--red) 62%); }
+  .piece.yellow{ background:radial-gradient(circle at 35% 30%, #fef08a, var(--yellow) 62%); }
+  .piece.new{ animation:drop .4s cubic-bezier(.5,0,.5,1.3); }
+  .piece.win{
+    box-shadow:0 0 0 3px var(--accent), 0 0 14px var(--accent);
+    animation:blink .7s ease-in-out infinite;
+  }
+  @keyframes drop{
+    0%{ transform:translateY(calc(-112% * (var(--r) + 1.3))); }
+    75%{ transform:translateY(5%); }
+    100%{ transform:translateY(0); }
+  }
+  @keyframes blink{
+    0%,100%{ opacity:1; filter:brightness(1); }
+    50%{ opacity:.4; filter:brightness(1.7); }
+  }
+  #confetti{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5; }
+  .controls{ display:flex; gap:10px; width:100%; max-width:480px; margin-top:10px; }
+  .controls button{
+    flex:1; background:var(--accent); color:var(--accent-text); border:none; border-radius:14px;
+    padding:14px 8px; font-size:1rem; font-weight:700; cursor:pointer;
+  }
+  .controls button.secondary{ background:var(--chip); color:var(--text); }
+  .controls button:disabled{ opacity:.45; }
+  .score{ display:flex; gap:18px; margin-top:10px; font-size:0.9rem; color:var(--muted); }
+  .score b{ color:var(--text); }
+  @media (max-height:640px){ .score{display:none;} .board-wrap{ width:min(100%,480px,calc((100dvh - 250px)*7/6)); } }
+</style>
+</head>
+<body>
+  <header>
+    <h1>🔴🟡 Четыре в ряд</h1>
+    <button class="icon-btn" id="sound" aria-label="Звук">🔊</button>
+  </header>
+
+  <div class="seg" id="levels">
+    <button data-level="1">Лёгкий</button>
+    <button data-level="2" class="active">Средний</button>
+    <button data-level="3">Сложный</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="stage">
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <canvas id="confetti"></canvas>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="undo" class="secondary">↩ Отмена</button>
+    <button id="restart">Новая игра</button>
+  </div>
+
+  <div class="score">
+    <span>🔴 Вы: <b id="scoreRed">0</b></span>
+    <span>🟡 Компьютер: <b id="scoreYellow">0</b></span>
+    <span>Ничьи: <b id="scoreDraw">0</b></span>
+  </div>
+
+<script>
+(function(){
+  const ROWS=6, COLS=7;
+  const HUMAN='red', CPU='yellow';
+  let board, current, gameOver, history, thinking=false, level=2, starter=HUMAN, soundOn=true, lastMove=null;
+  let scores={red:0, yellow:0, draw:0};
+
+  const boardEl=document.getElementById('board');
+  const statusEl=document.getElementById('status');
+  const undoBtn=document.getElementById('undo');
+  const canvas=document.getElementById('confetti');
+  const ctx=canvas.getContext('2d');
+
+  try{
+    const s=localStorage.getItem('c4-scores'); if(s) scores=JSON.parse(s);
+    const l=localStorage.getItem('c4-level'); if(l) level=+l;
+    const snd=localStorage.getItem('c4-sound'); if(snd!==null) soundOn = snd==='1';
+  }catch(e){}
+
+  /* ---------- Звук ---------- */
+  let audioCtx=null;
+  function ac(){
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function tone(freq, start, dur, vol, type){
+    const a=ac(), t=a.currentTime+start;
+    const o=a.createOscillator(), g=a.createGain();
+    o.type=type||'triangle'; o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(vol,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+dur+0.05);
+  }
+  function sfx(kind){
+    if(!soundOn) return;
+    try{
+      if(kind==='drop'){ tone(220,0,0.12,0.25,'sine'); }
+      else if(kind==='win'){
+        [523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,i*0.12,0.5,0.22));
+        [1046.5,1318.5,1568].forEach(f=>tone(f,0.55,1.1,0.15));
+      } else if(kind==='lose'){
+        [392,349.2,311.1,261.6].forEach((f,i)=>tone(f,i*0.2,0.5,0.2,'sine'));
+      } else if(kind==='draw'){ tone(330,0,0.3,0.2); tone(330,0.25,0.4,0.2); }
+    }catch(e){}
+  }
+  function vibrate(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+
+  /* ---------- Салют ---------- */
+  let particles=[], rafId=null;
+  function resizeCanvas(){
+    const r=canvas.parentElement.getBoundingClientRect();
+    canvas.width=r.width; canvas.height=r.height;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  function launchConfetti(){
+    resizeCanvas();
+    const colors=['#ef4444','#facc15','#38bdf8','#4ade80','#f472b6','#f97316'];
+    particles=[];
+    const burst=(n,delay)=>{
+      for(let i=0;i<n;i++) particles.push({
+        x:Math.random()*canvas.width, y:-20-Math.random()*canvas.height*0.4,
+        vx:(Math.random()-0.5)*2.2, vy:1.6+Math.random()*3,
+        size:4+Math.random()*5, color:colors[Math.floor(Math.random()*colors.length)],
+        rot:Math.random()*360, vr:(Math.random()-0.5)*12,
+        shape:Math.random()<0.5?'rect':'circle', life:-delay, max:340+Math.random()*160
+      });
+    };
+    burst(90,0); burst(70,45); burst(70,100); burst(60,170);
+    if(rafId) cancelAnimationFrame(rafId);
+    stepConfetti();
+  }
+  function stepConfetti(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    let alive=false;
+    for(const p of particles){
+      p.life++;
+      if(p.life<0){ alive=true; continue; }
+      if(p.life>p.max) continue;
+      alive=true;
+      p.x+=p.vx; p.y+=p.vy; p.vy+=0.035; p.rot+=p.vr;
+      const fs=p.max*0.75;
+      const op=p.life>fs?Math.max(0,1-(p.life-fs)/(p.max-fs)):1;
+      ctx.save(); ctx.globalAlpha=op; ctx.translate(p.x,p.y); ctx.rotate(p.rot*Math.PI/180);
+      ctx.fillStyle=p.color;
+      if(p.shape==='rect') ctx.fillRect(-p.size/2,-p.size*0.3,p.size,p.size*0.6);
+      else{ ctx.beginPath(); ctx.arc(0,0,p.size/2,0,Math.PI*2); ctx.fill(); }
+      ctx.restore();
+    }
+    if(alive) rafId=requestAnimationFrame(stepConfetti);
+    else ctx.clearRect(0,0,canvas.width,canvas.height);
+  }
+  function stopConfetti(){
+    if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
+    particles=[]; ctx.clearRect(0,0,canvas.width,canvas.height);
+  }
+
+  /* ---------- Игровая логика ---------- */
+  function newGame(){
+    board=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+    gameOver=false; history=[]; thinking=false; lastMove=null;
+    starter = starter===HUMAN ? CPU : HUMAN;   // первым ходит по очереди
+    current=starter;
+    stopConfetti();
+    render(); updateStatus();
+    if(current===CPU) scheduleAi();
+  }
+
+  function updateScores(){
+    document.getElementById('scoreRed').textContent=scores.red;
+    document.getElementById('scoreYellow').textContent=scores.yellow;
+    document.getElementById('scoreDraw').textContent=scores.draw;
+    try{ localStorage.setItem('c4-scores',JSON.stringify(scores)); }catch(e){}
+  }
+
+  function setStatus(html){ statusEl.innerHTML=html; }
+  function updateStatus(){
+    if(current===HUMAN) setStatus('<span class="dot" style="background:var(--red)"></span> Ваш ход');
+    else setStatus('<span class="dot" style="background:var(--yellow)"></span> Компьютер думает…');
+    undoBtn.disabled = gameOver || thinking || !history.some(m=>m.p===HUMAN);
+  }
+
+  function render(winCells){
+    boardEl.innerHTML='';
+    for(let c=0;c<COLS;c++){
+      const colEl=document.createElement('div');
+      colEl.className='col';
+      for(let r=0;r<ROWS;r++){
+        const cell=document.createElement('div'); cell.className='cell';
+        const v=board[r][c];
+        if(v){
+          const p=document.createElement('div');
+          p.className='piece '+v;
+          p.style.setProperty('--r', r);
+          if(lastMove && lastMove.r===r && lastMove.c===c) p.classList.add('new');
+          if(winCells && winCells.some(([wr,wc])=>wr===r&&wc===c)) p.classList.add('win');
+          cell.appendChild(p);
+        }
+        colEl.appendChild(cell);
+      }
+      colEl.addEventListener('pointerdown', e=>{ e.preventDefault(); humanMove(c); });
+      boardEl.appendChild(colEl);
+    }
+  }
+
+  const lowRow=(b,c)=>{ for(let r=ROWS-1;r>=0;r--) if(!b[r][c]) return r; return -1; };
+
+  function winCells(b,row,col){
+    const pl=b[row][col];
+    for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+      const cells=[[row,col]];
+      for(const s of [1,-1]){
+        for(let k=1;k<4;k++){
+          const r=row+dr*k*s, c=col+dc*k*s;
+          if(r<0||r>=ROWS||c<0||c>=COLS||b[r][c]!==pl) break;
+          cells.push([r,c]);
+        }
+      }
+      if(cells.length>=4) return cells;
+    }
+    return null;
+  }
+
+  function humanMove(c){
+    if(gameOver || thinking || current!==HUMAN) return;
+    place(c);
+  }
+
+  function place(c){
+    const r=lowRow(board,c);
+    if(r<0) return;
+    ensureAudio();
+    board[r][c]=current;
+    history.push({r,c,p:current});
+    lastMove={r,c};
+    sfx('drop');
+    const win=winCells(board,r,c);
+    if(win){
+      render(win);
+      gameOver=true;
+      const humanWon = current===HUMAN;
+      scores[current]++; updateScores();
+      setStatus(humanWon ? '🏆 Вы победили!' : '🤖 Компьютер победил');
+      if(humanWon){ launchConfetti(); sfx('win'); vibrate([80,60,80,60,200]); }
+      else { sfx('lose'); vibrate(300); }
+      undoBtn.disabled=true;
+      return;
+    }
+    if(board[0].every(x=>x)){
+      render(); gameOver=true; scores.draw++; updateScores();
+      setStatus('🤝 Ничья!'); sfx('draw'); undoBtn.disabled=true;
+      return;
+    }
+    render();
+    current = current===HUMAN ? CPU : HUMAN;
+    updateStatus();
+    if(current===CPU) scheduleAi();
+  }
+
+  function ensureAudio(){ try{ if(soundOn) ac(); }catch(e){} }
+
+  function undo(){
+    if(gameOver || thinking) return;
+    if(!history.some(m=>m.p===HUMAN)) return;
+    while(history.length && history[history.length-1].p===CPU){
+      const m=history.pop(); board[m.r][m.c]=null;
+    }
+    if(history.length){ const m=history.pop(); board[m.r][m.c]=null; }
+    lastMove=null; current=HUMAN;
+    render(); updateStatus();
+  }
+
+  /* ---------- ИИ ---------- */
+  function scheduleAi(){
+    thinking=true; updateStatus();
+    setTimeout(()=>{
+      const c=chooseAi();
+      thinking=false;
+      place(c);
+    }, 550);
+  }
+
+  function validCols(b){ const a=[]; for(const c of [3,2,4,1,5,0,6]) if(b[0][c]===null) a.push(c); return a; }
+
+  function chooseAi(){
+    const cols=validCols(board);
+    // мгновенный выигрыш / блок на всех уровнях (на лёгком — с шансом ошибки)
+    const tryWin=(pl)=>{
+      for(const c of cols){
+        const r=lowRow(board,c); board[r][c]=pl;
+        const w=winCells(board,r,c); board[r][c]=null;
+        if(w) return c;
+      }
+      return -1;
+    };
+    if(level===1){
+      const w=tryWin(CPU); if(w>=0) return w;
+      if(Math.random()<0.6){ const b=tryWin(HUMAN); if(b>=0) return b; }
+      return cols[Math.floor(Math.random()*cols.length)];
+    }
+    const depth = level===2 ? 4 : 7;
+    let best=-Infinity, bestCols=[];
+    for(const c of cols){
+      const r=lowRow(board,c); board[r][c]=CPU;
+      let score;
+      if(winCells(board,r,c)) score=100000;
+      else score=-negamax(board,depth-1,-Infinity,Infinity,HUMAN);
+      board[r][c]=null;
+      if(score>best){ best=score; bestCols=[c]; }
+      else if(score===best) bestCols.push(c);
+    }
+    return bestCols[Math.floor(Math.random()*Math.min(bestCols.length, level===2?2:1))];
+  }
+
+  // negamax с альфа-бета отсечением; возвращает оценку с точки зрения игрока pl
+  function negamax(b,depth,alpha,beta,pl){
+    const cols=validCols(b);
+    if(cols.length===0) return 0;
+    if(depth===0) return evaluate(b,pl);
+    let best=-Infinity;
+    for(const c of cols){
+      const r=lowRow(b,c); b[r][c]=pl;
+      let s;
+      if(winCells(b,r,c)) s=100000+depth;
+      else s=-negamax(b,depth-1,-beta,-alpha,pl===CPU?HUMAN:CPU);
+      b[r][c]=null;
+      if(s>best) best=s;
+      if(best>alpha) alpha=best;
+      if(alpha>=beta) break;
+    }
+    return best;
+  }
+
+  function evaluate(b,pl){
+    const opp = pl===CPU?HUMAN:CPU;
+    let score=0;
+    for(let r=0;r<ROWS;r++) if(b[r][3]===pl) score+=3; else if(b[r][3]===opp) score-=3;
+    const dirs=[[0,1],[1,0],[1,1],[1,-1]];
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) for(const [dr,dc] of dirs){
+      const er=r+dr*3, ec=c+dc*3;
+      if(er<0||er>=ROWS||ec<0||ec>=COLS) continue;
+      let mine=0, theirs=0;
+      for(let k=0;k<4;k++){
+        const v=b[r+dr*k][c+dc*k];
+        if(v===pl) mine++; else if(v===opp) theirs++;
+      }
+      if(mine&&theirs) continue;
+      if(mine===3) score+=6; else if(mine===2) score+=2;
+      if(theirs===3) score-=7; else if(theirs===2) score-=2;
+    }
+    return score;
+  }
+
+  /* ---------- Управление ---------- */
+  document.getElementById('restart').addEventListener('click', newGame);
+  undoBtn.addEventListener('click', undo);
+
+  const levelBtns=[...document.querySelectorAll('#levels button')];
+  function markLevel(){ levelBtns.forEach(b=>b.classList.toggle('active', +b.dataset.level===level)); }
+  levelBtns.forEach(b=>b.addEventListener('click',()=>{
+    level=+b.dataset.level; markLevel();
+    try{ localStorage.setItem('c4-level',level); }catch(e){}
+    starter=CPU; newGame();   // после newGame первым ходит игрок
+  }));
+
+  const soundBtn=document.getElementById('sound');
+  function markSound(){ soundBtn.textContent = soundOn ? '🔊' : '🔇'; }
+  soundBtn.addEventListener('click',()=>{
+    soundOn=!soundOn; markSound();
+    try{ localStorage.setItem('c4-sound', soundOn?'1':'0'); }catch(e){}
+    if(soundOn){ try{ ac(); sfx('drop'); }catch(e){} }
+  });
+
+  markLevel(); markSound(); updateScores();
+  starter=CPU;      // первая партия — ходит игрок
+  newGame();
+})();
+</script>
+</body>
+</html>
